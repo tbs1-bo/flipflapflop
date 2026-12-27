@@ -468,40 +468,52 @@ class WaterSim:
     def _push_apart(self):
         "Separate overlapping particles using a spatial hash."
         n = len(self.pos)
+        me = np.arange(n)
         min_dist = 2 * self.PARTICLE_RADIUS
         size = 2.2 * self.PARTICLE_RADIUS
         hx = int(self.nx / size) + 1
         hy = int(self.ny / size) + 1
-        k = self.MAX_PER_CELL
+        # The hash grid has a border of empty cells, so that all neighbours
+        # of a cell exist.
+        rows = hy + 2
+        cells = (hx + 2) * rows
+        neighbours = np.array([ox * rows + oy for ox in (-1, 0, 1)
+                               for oy in (-1, 0, 1)])
         for _ in range(self.PUSH_ITERS):
-            cx = np.clip((self.pos[:, 0] / size).astype(int), 0, hx - 1)
-            cy = np.clip((self.pos[:, 1] / size).astype(int), 0, hy - 1)
-            cell = cx * hy + cy
+            cx = np.clip((self.pos[:, 0] / size).astype(int), 0, hx - 1) + 1
+            cy = np.clip((self.pos[:, 1] / size).astype(int), 0, hy - 1) + 1
+            cell = cx * rows + cy
             # table with up to k particle indices per hash cell
             order = np.argsort(cell, kind='stable')
             sorted_cell = cell[order]
-            start = np.searchsorted(sorted_cell, np.arange(hx * hy))
-            rank = np.arange(n) - start[sorted_cell]
+            start = np.searchsorted(sorted_cell, np.arange(cells))
+            rank = me - start[sorted_cell]
+            fullest = int(rank.max()) + 1
+            k = min(self.MAX_PER_CELL, fullest)
             keep = rank < k
-            table = np.full((hx * hy, k), -1)
+            table = np.full((cells, k), -1)
             table[sorted_cell[keep], rank[keep]] = order[keep]
 
-            candidates = []
-            for ox in (-1, 0, 1):
-                for oy in (-1, 0, 1):
-                    ncx, ncy = cx + ox, cy + oy
-                    inside = (ncx >= 0) & (ncx < hx) & (ncy >= 0) & (ncy < hy)
-                    c = table[np.where(inside, ncx * hy + ncy, 0)]
-                    c[~inside] = -1
-                    candidates.append(c)
-            others = np.concatenate(candidates, axis=1)
-            valid = (others >= 0) & (others != np.arange(n)[:, None])
-            d = self.pos[:, None, :] - self.pos[np.where(valid, others, 0)]
-            dist = np.hypot(d[..., 0], d[..., 1])
-            valid &= (dist > 0) & (dist < min_dist)
-            # every pair is visited from both sides, each particle moves half
-            scale = np.where(valid, 0.5 * (min_dist - dist) / np.where(valid, dist, 1), 0)
-            self.pos += (scale[..., None] * d).sum(axis=1)
+            others = table[cell[:, None] + neighbours].reshape(n, -1)
+            # Visit every pair once and move both particles. If particles are
+            # missing in the table, visit the pairs from both sides instead.
+            once = k == fullest
+            if once:
+                a, column = np.nonzero(others > me[:, None])
+            else:
+                a, column = np.nonzero((others >= 0) & (others != me[:, None]))
+            b = others[a, column]
+            d = self.pos[a] - self.pos[b]
+            dist2 = d[:, 0] ** 2 + d[:, 1] ** 2
+            close = (dist2 > 0) & (dist2 < min_dist ** 2)
+            a, b, d, dist = a[close], b[close], d[close], np.sqrt(dist2[close])
+            # each particle of a pair moves half
+            scale = 0.5 * (min_dist - dist) / dist
+            for axis in (0, 1):
+                move = scale * d[:, axis]
+                self.pos[:, axis] += np.bincount(a, move, n)
+                if once:
+                    self.pos[:, axis] -= np.bincount(b, move, n)
 
     def _collide(self):
         r = self.PARTICLE_RADIUS
@@ -532,13 +544,19 @@ class WaterSim:
     # (field name, shift of the faces, velocity component, neighbour cell)
     COMPONENTS = (('u', (0.0, 0.5), 0, (-1, 0)), ('v', (0.5, 0.0), 1, (0, -1)))
 
+    def _splat(self, i, j, values):
+        "Sum up the values of the particles in their grid cells (i, j)."
+        # much faster than np.add.at()
+        return np.bincount(i * self.ny + j, values, self.nx * self.ny) \
+            .reshape(self.nx, self.ny)
+
     def _to_grid(self):
         for name, (ox, oy), axis, (di, dj) in self.COMPONENTS:
             f = np.zeros((self.nx, self.ny))
             w = np.zeros((self.nx, self.ny))
             for i, j, wc in self._corners(ox, oy):
-                np.add.at(f, (i, j), wc * self.vel[:, axis])
-                np.add.at(w, (i, j), wc)
+                f += self._splat(i, j, wc * self.vel[:, axis])
+                w += self._splat(i, j, wc)
             f = np.divide(f, w, out=np.zeros_like(f), where=w > 0)
             # faces next to solid cells do not move
             solid = self.s == 0
@@ -550,7 +568,7 @@ class WaterSim:
     def _update_density(self):
         d = np.zeros((self.nx, self.ny))
         for i, j, wc in self._corners(0.5, 0.5):
-            np.add.at(d, (i, j), wc)
+            d += self._splat(i, j, wc)
         self.density = d
         if self.rest_density == 0:
             fluid = self.cell_type == FLUID
@@ -567,17 +585,26 @@ class WaterSim:
         fluid = (self.cell_type[1:-1, 1:-1] == FLUID) & (s_sum > 0)
         # push particles out of compressed regions (drift compensation)
         compression = np.maximum(self.density[1:-1, 1:-1] - self.rest_density, 0)
-        colours = [fluid & (self.parity[1:-1, 1:-1] == c) for c in (0, 1)]
-        s_sum = np.where(s_sum > 0, s_sum, 1)
+        relax = self.OVER_RELAXATION / np.where(s_sum > 0, s_sum, 1)
+        # weights of the four faces for the cells of each colour
+        weights = []
+        for c in (0, 1):
+            k = np.where(fluid & (self.parity[1:-1, 1:-1] == c), relax, 0)
+            weights.append((sx0 * k, sx1 * k, sy0 * k, sy1 * k))
+        # views of the faces of all inner cells
+        left, right = u[1:-1, 1:-1], u[2:, 1:-1]
+        bottom, top = v[1:-1, 1:-1], v[1:-1, 2:]
         for _ in range(self.PRESSURE_ITERS):
-            for mask in colours:
-                div = u[2:, 1:-1] - u[1:-1, 1:-1] + v[1:-1, 2:] - v[1:-1, 1:-1]
-                div -= compression
-                p = np.where(mask, -div / s_sum * self.OVER_RELAXATION, 0)
-                u[1:-1, 1:-1] -= sx0 * p
-                u[2:, 1:-1] += sx1 * p
-                v[1:-1, 1:-1] -= sy0 * p
-                v[1:-1, 2:] += sy1 * p
+            for w_left, w_right, w_bottom, w_top in weights:
+                # negative divergence of the cells
+                p = left - right
+                p += bottom
+                p -= top
+                p += compression
+                left -= w_left * p
+                right += w_right * p
+                bottom -= w_bottom * p
+                top += w_top * p
 
     def _to_particles(self):
         for name, (ox, oy), axis, (di, dj) in self.COMPONENTS:
