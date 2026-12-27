@@ -504,6 +504,11 @@ class WaterSim:
                 a, column = np.nonzero((others >= 0) & (others != me[:, None]))
             b = others[a, column]
             d = self.pos[a] - self.pos[b]
+            # Particles at the same position (e.g. pressed into a corner) have
+            # no direction to be separated in, choose a random one. Otherwise
+            # they would stay merged forever and the water level would drop.
+            same = ~d.any(axis=1)
+            d[same] = np.random.uniform(-1e-3, 1e-3, (same.sum(), 2))
             dist2 = d[:, 0] ** 2 + d[:, 1] ** 2
             close = (dist2 > 0) & (dist2 < min_dist ** 2)
             a, b, d, dist = a[close], b[close], d[close], np.sqrt(dist2[close])
@@ -835,6 +840,16 @@ def test_water_settles():
     after = sim.pixels()
     assert abs(after.sum() - before) <= 0.15 * before
     assert not after[0].any()
+
+
+def test_merged_particles_separate():
+    "Particles pressed into the same spot of a corner do not stay merged."
+    import displayprovider
+    sim = WaterSim(displayprovider.DisplayBase(28, 13))
+    sim.pos[:40] = 1 + sim.PARTICLE_RADIUS
+    for _ in range(200):
+        sim.step(sim.SUBSTEP, 0.0)
+    assert len(np.unique(sim.pos, axis=0)) == len(sim.pos)
 
 
 def test_mouse_force_without_window():
