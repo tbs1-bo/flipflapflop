@@ -12,6 +12,8 @@ Nimmt SIP-Anrufe an (z. B. von einem DECT-Telefon im Eventphone-Netz) und zeigt 
 | `*` | letztes Zeichen löschen |
 | `#` | Buchstaben sofort festlegen, sonst nach 1 s Pause |
 
+Steht ein Buchstabe fest, blitzt die Anzeige kurz gelb auf: Dabei werden alle Punkte neu geschaltet, damit keine hängen bleiben.
+
 Zu Beginn erklärt eine Ansage (`ansage.wav`) die Bedienung. Tippen geht schon währenddessen. Nach dem Auflegen bleibt der Text stehen, ein neuer Anruf beginnt mit leerer Anzeige. Ein Anruf dauert höchstens 10 Minuten.
 
 ## Einrichtung

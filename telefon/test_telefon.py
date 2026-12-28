@@ -1,7 +1,9 @@
 import os
 import tempfile
+import time
 import unittest
 import wave
+from unittest import mock
 
 import baresip
 import telefon
@@ -69,6 +71,9 @@ class BaresipTest(unittest.TestCase):
 class SteuerungTest(unittest.TestCase):
     def setUp(self):
         # loop:// ist eine Schleife in pyserial, kein echtes Gerät
+        pause = mock.patch.object(telefon, "BILDPAUSE", 0)
+        pause.start()
+        self.addCleanup(pause.stop)
         self.anzeige = telefon.anzeige_erstellen("loop://", wartezeit=0)
         self.addCleanup(self.anzeige.display.close)
         self.s = telefon.Steuerung(self.anzeige, 1.0)
@@ -97,6 +102,51 @@ class SteuerungTest(unittest.TestCase):
     def test_sendet_nur_bei_aenderung(self):
         self.s.tick(1)
         self.assertEqual(self.gesendet(), b"")
+
+    def bilder(self):
+        "Gesendete Bilder: 'an', 'aus' oder 'text'."
+        laenge = 4 + 28 * 13 // 7
+        daten = self.gesendet()
+        self.assertEqual(len(daten) % laenge, 0)
+        arten = {b"\x7f" * 52: "an", b"\0" * 52: "aus"}
+        return [arten.get(daten[i + 4:i + laenge], "text")
+                for i in range(0, len(daten), laenge)]
+
+    def test_auffrischen_nach_einbuchen(self):
+        self.s.ereignis(baresip.ANRUF, None, 0)
+        self.assertEqual(self.bilder(), ["text"])
+        for zeit in (0, 0.2):  # durchschalten
+            self.s.ereignis(baresip.TASTE, "2", zeit)
+            self.assertEqual(self.bilder(), ["text"])
+        self.s.ereignis(baresip.TASTE, "3", 0.4)  # andere Taste
+        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.s.tick(1.5)  # Pause
+        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.s.tick(1.6)
+        self.assertEqual(self.bilder(), [])
+        self.s.ereignis(baresip.TASTE, "4", 2)
+        self.assertEqual(self.bilder(), ["text"])
+        self.s.ereignis(baresip.TASTE, "#", 2.1)
+        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.s.ereignis(baresip.TASTE, "*", 2.2)
+        self.assertEqual(self.bilder(), ["text"])
+        self.s.ereignis(baresip.ANRUF, None, 3)
+        self.assertEqual(self.bilder(), ["text"])
+
+    def test_auffrischen_nach_auflegen(self):
+        self.s.ereignis(baresip.ANRUF, None, 0)
+        self.s.ereignis(baresip.TASTE, "2", 0)
+        self.s.ereignis(baresip.AUFGELEGT, None, 0.5)
+        self.gesendet()
+        self.s.tick(1)
+        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+
+    def test_mindestabstand(self):
+        with mock.patch.object(telefon, "BILDPAUSE", 0.05):
+            self.anzeige.display.show()
+            start = time.monotonic()
+            self.anzeige.display.auffrischen()
+        self.assertGreaterEqual(time.monotonic() - start, 0.09)
 
     def punkte(self, text, **kw):
         "Leuchtende Punkte als Menge von (x, y)."

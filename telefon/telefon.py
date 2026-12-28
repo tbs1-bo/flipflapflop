@@ -34,14 +34,30 @@ ZEILEN_Y = (0, 7)
 ANSAGE = os.path.join(HIER, "ansage.wav")
 KONFIGURATION = "~/.config/flipflapflop/telefon.ini"
 NEUSTART = 3  # Sekunden, die der Arduino nach dem Öffnen braucht
+# Mindestabstand zwischen Bildern in Sekunden. Kommen während des Umklappens
+# neue Daten, bricht die Firmware ab und lässt alte Punkte stehen.
+BILDPAUSE = 0.1
 
 
 class FlipdotDisplay(fffserial.SerialDisplay):
     "Sendet vor jedem Bild die Größe, da die Firmware von 126x16 ausgeht."
 
+    _letztes_bild = float("-inf")
+
     def show(self):
+        rest = self._letztes_bild + BILDPAUSE - time.monotonic()
+        if rest > 0:
+            time.sleep(rest)
         self._safe_write(bytes([self.DIMENSION, self.width, self.height]))
         super().show()
+        self._letztes_bild = time.monotonic()
+
+    def auffrischen(self):
+        """Schaltet jeden Punkt an und wieder aus. Die Firmware schaltet sonst
+        nur geänderte Punkte, hängengebliebene blieben falsch."""
+        for an in (True, False):
+            self.buffer = [an] * len(self.buffer)
+            self.show()
 
 
 class Anzeige:
@@ -52,16 +68,19 @@ class Anzeige:
         self._text = flipdotfont.TextScroller(display, "", schrift)
         self._zuletzt = None
 
-    def zeigen(self, text, cursor=False, offen=False):
+    def zeigen(self, text, cursor=False, offen=False, neu=False):
         """Der Cursor steht unter dem offenen Zeichen, sonst dahinter.
-        Gesendet wird nur bei Änderungen."""
+        Gesendet wird nur bei Änderungen oder mit `neu`, dann schaltet das
+        Flipdot-Display vorher alle Punkte um."""
         if cursor and not offen:
             text += " "
         zeilen = [text[i:i + SPALTEN] for i in range(0, len(text), SPALTEN)]
         zeilen = zeilen[-len(ZEILEN_Y):]
-        if (zeilen, cursor) == self._zuletzt:
+        if (zeilen, cursor) == self._zuletzt and not neu:
             return
         self._zuletzt = (zeilen, cursor)
+        if neu and isinstance(self.display, FlipdotDisplay):
+            self.display.auffrischen()
         self.display.clear()
         for y, zeile in zip(ZEILEN_Y, zeilen):
             self._text.statictext(zeile, (0, y))
@@ -80,6 +99,7 @@ class Steuerung:
         self.anzeige = anzeige
         self.eingabe = MultiTap(pause)
         self.im_anruf = False
+        self._fest = 0  # Anzahl der eingebuchten Zeichen
         self.zeichnen()
 
     def ereignis(self, art, taste, zeit):
@@ -97,7 +117,11 @@ class Steuerung:
         self.zeichnen()
 
     def zeichnen(self):
-        self.anzeige.zeigen(self.eingabe.text, self.im_anruf, self.eingabe.offen)
+        text, offen = self.eingabe.text, self.eingabe.offen
+        fest = len(text) - offen
+        eingebucht = fest > self._fest
+        self._fest = fest
+        self.anzeige.zeigen(text, self.im_anruf, offen, neu=eingebucht)
 
 
 def anzeige_erstellen(geraet=None, baud=115200, wartezeit=NEUSTART):
