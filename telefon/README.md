@@ -16,6 +16,16 @@ Steht ein Buchstabe fest, blitzt die Anzeige kurz gelb auf: Dabei werden alle Pu
 
 Zu Beginn erklärt eine Ansage (`ansage.wav`) die Bedienung. Tippen geht schon währenddessen. Nach dem Auflegen bleibt der Text stehen, ein neuer Anruf beginnt mit leerer Anzeige. Ein Anruf dauert höchstens 10 Minuten.
 
+## Ansage
+
+Text von `ansage.wav`, erzeugt mit [Piper](https://github.com/OHF-Voice/piper1-gpl), Stimme „Thorsten“ (CC0):
+
+> Willkommen bei der Flip-Dot-Anzeige! Schreibe mit den Telefontasten einen Text, er erscheint sofort. Drücke die Tasten zwei bis neun mehrfach, um den Buchstaben zu wählen: Einmal die Zwei ist A, zweimal ist B, dreimal ist C. Null ist ein Leerzeichen, Eins ein Satzzeichen. Stern löscht das letzte Zeichen. Für zwei Buchstaben auf derselben Taste warte kurz, oder drücke Raute. Zum Schluss einfach auflegen, der Text bleibt stehen. Viel Spaß!
+
+Ersetzen durch eine eigene Aufnahme (mono, 16 Bit, 8000 Hz):
+
+    sox aufnahme.wav -r 8000 -c 1 -b 16 ansage.wav
+
 ## Einrichtung
 
     sudo apt install baresip-core python3-serial
