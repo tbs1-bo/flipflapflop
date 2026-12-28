@@ -19,6 +19,24 @@ Zu Beginn erklärt eine Ansage (`ansage.wav`) die Bedienung. Tippen geht schon w
     sudo apt install baresip-core python3-serial
     make -C .. configuration.py
 
+**Nicht mit baresip 1.1.0 (Debian trixie) verwenden:** Diese Version verwirft wiederholte gleiche Tasten, `333` ergibt D statt F. Version anzeigen: `baresip -h 2>&1 | head -1`. Abhilfe ist ein selbst gebautes baresip, erprobt mit 4.14.0:
+
+    sudo apt remove baresip-core
+    sudo apt install git cmake build-essential pkg-config libssl-dev zlib1g-dev
+    mkdir -p ~/src && cd ~/src
+    git clone --depth 1 -b v4.14.0 https://github.com/baresip/re
+    git clone --depth 1 -b v4.14.0 https://github.com/baresip/baresip
+    cmake -S re -B re/build -DCMAKE_BUILD_TYPE=Release
+    cmake --build re/build -j2
+    sudo cmake --install re/build
+    sudo ldconfig
+    cmake -S baresip -B baresip/build -DCMAKE_BUILD_TYPE=Release
+    cmake --build baresip/build -j2
+    sudo cmake --install baresip/build
+    sudo ldconfig
+
+Das Paket `baresip-core` darf nicht installiert bleiben, sonst werden dessen Module geladen.
+
 Die Konfiguration liegt in `~/.config/flipflapflop/telefon.ini`:
 
     mkdir -p ~/.config/flipflapflop
