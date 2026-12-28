@@ -1,0 +1,17 @@
+[Unit]
+Description=Kleine Flipdot-Anzeige per Telefon beschriften
+Wants=network-online.target
+After=network-online.target flipflapflop.service boled-telefon.service
+# Serielle Schnittstelle und Nebenstelle sind nur einmal nutzbar
+Conflicts=flipflapflop.service boled-telefon.service
+
+[Service]
+ExecStart=/usr/bin/python3 -u telefon.py
+WorkingDirectory=/home/pi/flipflapflop/telefon
+User=pi
+Restart=always
+RestartSec=5
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

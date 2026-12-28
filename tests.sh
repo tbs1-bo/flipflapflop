@@ -9,6 +9,9 @@ echo testing $FILES
 PYGAME_HIDE_SUPPORT_PROMPT=1
 poetry run python -m doctest $FILES
 
+echo "running tests in telefon/"
+(cd telefon && poetry run python -m unittest -v) || exit 1
+
 echo "running tests using pytest"
 ls *py | 
     # FIXME ignoring some files for tests because of missing dependencies
