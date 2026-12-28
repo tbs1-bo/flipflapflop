@@ -127,16 +127,13 @@ class SteuerungTest(unittest.TestCase):
 
 
 class KonfigurationTest(unittest.TestCase):
-    def test_eigene_datei_hat_vorrang(self):
+    def test_lesen(self):
         with tempfile.TemporaryDirectory() as ordner:
-            boled, eigene = (os.path.join(ordner, n) for n in ("b.ini", "e.ini"))
-            with open(boled, "w", encoding="utf-8") as f:
-                f.write("[telefon]\nnebenstelle = 1\npasswort = a%b\npause = 1\n")
-            with open(eigene, "w", encoding="utf-8") as f:
-                f.write("[telefon]\npause = 2\n")
-            conf = telefon.konfiguration_lesen([boled, eigene, ordner + "/fehlt"])
-        self.assertEqual((conf["nebenstelle"], conf["passwort"], conf["pause"]),
-                         ("1", "a%b", "2"))
+            pfad = os.path.join(ordner, "telefon.ini")
+            self.assertEqual(dict(telefon.konfiguration_lesen(pfad)), {})
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write("[telefon]\npasswort = a%b\n")
+            self.assertEqual(telefon.konfiguration_lesen(pfad)["passwort"], "a%b")
 
 
 class TonTest(unittest.TestCase):

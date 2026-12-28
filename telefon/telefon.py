@@ -32,9 +32,7 @@ ZEICHENBREITE, ZEICHENHOEHE = 4, 6
 SPALTEN = BREITE // ZEICHENBREITE
 ZEILEN_Y = (0, 7)
 ANSAGE = os.path.join(HIER, "ansage.wav")
-# Spätere Dateien haben Vorrang; die Zugangsdaten stehen in der ersten.
-KONFIGURATIONEN = ("~/.config/boled/telefon.ini",
-                   "~/.config/flipflapflop/telefon.ini")
+KONFIGURATION = "~/.config/flipflapflop/telefon.ini"
 NEUSTART = 3  # Sekunden, die der Arduino nach dem Öffnen braucht
 
 
@@ -117,11 +115,11 @@ def anzeige_erstellen(geraet=None, baud=115200, wartezeit=NEUSTART):
     return Anzeige(display, schrift)
 
 
-def konfiguration_lesen(pfade):
-    "Liefert den Abschnitt [telefon] aus allen vorhandenen Dateien."
+def konfiguration_lesen(pfad):
+    "Liefert den Abschnitt [telefon], leer bei fehlender Datei."
     # interpolation=None: Prozentzeichen im Passwort zulassen
     ini = configparser.ConfigParser(interpolation=None)
-    ini.read([os.path.expanduser(p) for p in pfade], encoding="utf-8")
+    ini.read(os.path.expanduser(pfad), encoding="utf-8")
     if not ini.has_section("telefon"):
         ini.add_section("telefon")
     return ini["telefon"]
@@ -154,8 +152,7 @@ def tastatur_lesen(q):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", help="nur diese Datei lesen statt "
-                        + " und ".join(KONFIGURATIONEN))
+    parser.add_argument("--config", default=KONFIGURATION)
     parser.add_argument("--konsole", action="store_true",
                         help="Anzeige in der Konsole statt über die serielle Schnittstelle")
     parser.add_argument("--tastatur", action="store_true",
@@ -163,10 +160,10 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
-    conf = konfiguration_lesen([args.config] if args.config else KONFIGURATIONEN)
+    conf = konfiguration_lesen(args.config)
     if not args.tastatur and not (conf.get("nebenstelle") and conf.get("passwort")):
-        sys.exit("Nebenstelle oder Passwort fehlt, gesucht in: "
-                 + (args.config or ", ".join(KONFIGURATIONEN)))
+        sys.exit(f"Nebenstelle oder Passwort fehlt in {args.config} "
+                 "(Vorlage: telefon.beispiel.ini)")
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     q = queue.Queue()

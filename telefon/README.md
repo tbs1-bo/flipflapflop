@@ -19,11 +19,16 @@ Zu Beginn erklärt eine Ansage (`ansage.wav`) die Bedienung. Tippen geht schon w
     sudo apt install baresip-core python3-serial
     make -C .. configuration.py
 
-Server, Nebenstelle und Passwort werden aus `~/.config/boled/telefon.ini` gelesen, der Konfiguration der BoLED. Auf einem anderen Rechner diese Datei dorthin kopieren (`chmod 600`).
+Die Konfiguration liegt in `~/.config/flipflapflop/telefon.ini`:
 
-Die Nebenstelle darf nur einmal angemeldet sein: **BoLED und diese Anzeige nicht gleichzeitig betreiben.**
+    mkdir -p ~/.config/flipflapflop
+    install -m 600 telefon.beispiel.ini ~/.config/flipflapflop/telefon.ini
 
-Abweichende Werte (Gerät, Baudrate, Pause) stehen optional in `~/.config/flipflapflop/telefon.ini`, Vorlage: `telefon.beispiel.ini`. Standard sind 115200 Baud (Firmware `fffarduino_nano_v2`), die ältere `fffarduino_nano` braucht `baud = 9600`.
+Dort `nebenstelle` und `passwort` eintragen.
+
+Eine Nebenstelle darf nur einmal angemeldet sein: **Bei gemeinsamer Nebenstelle die BoLED und diese Anzeige nicht gleichzeitig betreiben.**
+
+Standard sind 115200 Baud (Firmware `fffarduino_nano_v2`), die ältere `fffarduino_nano` braucht `baud = 9600`.
 
 ## Starten
 
