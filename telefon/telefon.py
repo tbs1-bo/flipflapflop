@@ -79,6 +79,10 @@ class Anzeige:
         if (zeilen, cursor) == self._zuletzt and not neu:
             return
         self._zuletzt = (zeilen, cursor)
+        sichtbar = "\n".join(zeilen)
+        if cursor and not offen:
+            sichtbar = sichtbar[:-1]  # Leerstelle für den Cursor
+        log.info("Anzeige: %r", sichtbar)
         if neu and isinstance(self.display, FlipdotDisplay):
             self.display.auffrischen()
         self.display.clear()
@@ -121,6 +125,8 @@ class Steuerung:
         fest = len(text) - offen
         eingebucht = fest > self._fest
         self._fest = fest
+        if eingebucht:
+            log.info("eingebucht: %r", text[fest - 1])
         self.anzeige.zeigen(text, self.im_anruf, offen, neu=eingebucht)
 
 

@@ -141,6 +141,15 @@ class SteuerungTest(unittest.TestCase):
         self.s.tick(1)
         self.assertEqual(self.bilder(), ["an", "aus", "text"])
 
+    def test_log(self):
+        with self.assertLogs(telefon.log, "INFO") as logs:
+            self.s.ereignis(baresip.ANRUF, None, 0)
+            self.s.ereignis(baresip.TASTE, "2", 0)
+            self.s.ereignis(baresip.TASTE, "3", 0.2)
+        self.assertEqual([r.getMessage() for r in logs.records],
+                         ["Anzeige: ''", "Anzeige: 'A'",
+                          "eingebucht: 'A'", "Anzeige: 'AD'"])
+
     def test_mindestabstand(self):
         with mock.patch.object(telefon, "BILDPAUSE", 0.05):
             self.anzeige.display.show()
