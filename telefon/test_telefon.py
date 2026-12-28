@@ -1,4 +1,5 @@
 import os
+import queue
 import tempfile
 import time
 import unittest
@@ -66,6 +67,21 @@ class BaresipTest(unittest.TestCase):
             (baresip.TASTE, "5"))
         self.assertEqual(f.uebersetzen({"type": "CALL_CLOSED", "id": "x"}),
                          (baresip.AUFGELEGT, None))
+
+
+    def test_anmeldung(self):
+        with tempfile.TemporaryDirectory() as module:
+            b = baresip.Baresip(queue.Queue(), "server", "1", "geheim",
+                                hoechstdauer=1, module=module)
+        self.addCleanup(b.beenden)
+        with open(b._pfad("accounts"), encoding="utf-8") as f:
+            self.assertIn(";regint=60", f.read())
+        with self.assertLogs(baresip.log, "INFO") as logs:
+            for typ in ("OK", "OK", "FAIL", "OK"):
+                b._verarbeiten({"type": "REGISTER_" + typ, "param": "x"},
+                               baresip.Ereignisfilter())
+        self.assertEqual([r.getMessage() for r in logs.records],
+                         ["angemeldet", "Anmeldung fehlgeschlagen: x", "angemeldet"])
 
 
 class SteuerungTest(unittest.TestCase):

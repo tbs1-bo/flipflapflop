@@ -21,6 +21,10 @@ MODULPFADE = (
 
 RATE = 8000  # Abtastrate von G.711
 
+# Sekunden, für die eine Anmeldung gilt; baresip erneuert sie nach 90 %.
+# Kurz, damit Router den UDP-Eintrag (NAT) nicht vergessen und Anrufe ankommen.
+ANMELDEDAUER = 60
+
 KONFIGURATION = """\
 call_max_calls 1
 audio_source aufile,{ton}
@@ -126,6 +130,7 @@ class Baresip:
         self._ordner = tempfile.TemporaryDirectory(prefix="flipflapflop-")  # Rechte 0700
         self._port = _freier_port()
         self._prozess = None
+        self._angemeldet = None  # unbekannt
 
         ton = self._pfad("ton.wav")
         ton_schreiben(ton, hoechstdauer, ansage)
@@ -134,7 +139,8 @@ class Baresip:
             zusatz=zusatz))
         self._schreiben("accounts",
                         f"<sip:{nebenstelle}@{server}>;auth_pass={passwort}"
-                        f";answermode=auto{kontozusatz}\n")
+                        f";answermode=auto;regint={ANMELDEDAUER}"
+                        f"{kontozusatz}\n")
         self._schreiben("contacts", "")
         self._programm = programm
 
@@ -178,9 +184,12 @@ class Baresip:
     def _verarbeiten(self, ereignis, ereignisse):
         typ = ereignis.get("type")
         if typ == "REGISTER_OK":
-            log.info("angemeldet")
+            if not self._angemeldet:  # Erneuerungen nicht protokollieren
+                log.info("angemeldet")
+            self._angemeldet = True
         elif typ == "REGISTER_FAIL":
             log.warning("Anmeldung fehlgeschlagen: %s", ereignis.get("param"))
+            self._angemeldet = False
         ergebnis = ereignisse.uebersetzen(ereignis)
         if ergebnis:
             log.info("%s %s", ergebnis[0], ergebnis[1] or "")
