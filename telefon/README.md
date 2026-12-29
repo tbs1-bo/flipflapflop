@@ -56,6 +56,8 @@ Die Konfiguration liegt in `~/.config/flipflapflop/telefon.ini`:
 
 Dort `nebenstelle` und `passwort` eintragen.
 
+Optional leuchtet während eines Anrufs eine [Lampe am ESP32](../docgen/lampe.rst): bei `lampe` ihren Pfad aus `/dev/serial/by-id/` eintragen. Dann auch für die Anzeige (`geraet`) den dortigen Pfad verwenden, da sich die Nummern von `/dev/ttyUSB*` ändern können.
+
 Eine Nebenstelle darf nur einmal angemeldet sein: **Bei gemeinsamer Nebenstelle die BoLED und diese Anzeige nicht gleichzeitig betreiben.**
 
 Standard sind 115200 Baud (Firmware `fffarduino_nano_v2`), die ältere `fffarduino_nano` braucht `baud = 9600`.

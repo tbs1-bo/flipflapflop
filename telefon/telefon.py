@@ -24,6 +24,7 @@ sys.path.append(WURZEL)
 import displayprovider
 import fffserial
 import flipdotfont
+from lampe import Lampe
 
 log = logging.getLogger(__name__)
 
@@ -102,10 +103,70 @@ class Anzeige:
             self.display.show()
 
 
-class Steuerung:
-    "Verbindet Telefonereignisse, Texteingabe und Anzeige."
+class Lampenschalter:
+    """Schaltet die Lampe in einem eigenen Thread, damit ein langsamer oder
+    fehlender ESP32 die Texteingabe nicht aufhält. Nach Fehlern wird der
+    gewünschte Zustand erneut geschaltet."""
 
-    def __init__(self, anzeige, pause):
+    ERNEUT = 5  # Sekunden bis zum nächsten Versuch
+
+    def __init__(self, geraet, oeffnen=Lampe):
+        self._geraet = geraet
+        self._oeffnen = oeffnen
+        self._soll = False
+        self._ende = False
+        self._geaendert = threading.Condition()
+        self._thread = threading.Thread(target=self._lauf, daemon=True)
+        self._thread.start()
+
+    def schalten(self, an):
+        with self._geaendert:
+            self._soll = an
+            self._geaendert.notify()
+
+    def beenden(self):
+        "Schaltet die Lampe aus und wartet darauf."
+        with self._geaendert:
+            self._soll = False
+            self._ende = True
+            self._geaendert.notify()
+        self._thread.join(2 * Lampe.WARTEZEIT + 1)
+
+    def _lauf(self):
+        lampe, ist, gestoert = None, None, False
+        while True:
+            with self._geaendert:
+                self._geaendert.wait_for(lambda: self._ende or self._soll != ist)
+                soll, ende = self._soll, self._ende
+            if soll != ist:
+                try:
+                    if lampe is None:
+                        lampe = self._oeffnen(self._geraet)
+                    lampe.helligkeit(100 if soll else 0)
+                    ist, gestoert = soll, False
+                    log.info("Lampe %s", "an" if soll else "aus")
+                except Exception as e:  # Lampe darf das Telefon nie stören
+                    if not gestoert:
+                        log.warning("Lampe: %s", e)
+                    ist, gestoert = None, True
+                    if lampe:
+                        lampe.close()
+                        lampe = None
+            if ende:
+                if lampe:
+                    lampe.close()
+                return
+            if gestoert:
+                with self._geaendert:
+                    self._geaendert.wait_for(
+                        lambda: self._ende or self._soll != soll, self.ERNEUT)
+
+
+class Steuerung:
+    "Verbindet Telefonereignisse, Texteingabe, Anzeige und Lampe."
+
+    def __init__(self, anzeige, pause, lampe=None):
+        self.lampe = lampe
         self.anzeige = anzeige
         self.eingabe = MultiTap(pause)
         self.im_anruf = False
@@ -120,6 +181,8 @@ class Steuerung:
             self.eingabe.taste(taste, zeit)
         elif art == baresip.AUFGELEGT:
             self.im_anruf = False
+        if self.lampe and art in (baresip.ANRUF, baresip.AUFGELEGT):
+            self.lampe.schalten(self.im_anruf)
         self.zeichnen()
 
     def tick(self, zeit):
@@ -206,10 +269,12 @@ def main():
     anzeige = anzeige_erstellen(
         None if args.konsole else conf.get("geraet", "/dev/ttyUSB0"),
         conf.getint("baud", 115200))
-    steuerung = Steuerung(anzeige, conf.getfloat("pause", 1.0))
+    pause = conf.getfloat("pause", 1.0)
 
     telefon = None
+    lampe = Lampenschalter(conf["lampe"]) if conf.get("lampe") else None
     try:
+        steuerung = Steuerung(anzeige, pause, lampe)
         if args.tastatur:
             leser = threading.Thread(target=tastatur_lesen, args=(q,), daemon=True)
             leser.start()
@@ -230,6 +295,8 @@ def main():
     except KeyboardInterrupt:
         return 0
     finally:
+        if lampe:
+            lampe.beenden()
         if telefon:
             telefon.beenden()
 

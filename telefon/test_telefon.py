@@ -201,6 +201,54 @@ class SteuerungTest(unittest.TestCase):
                          {(24, 12), (25, 12), (26, 12)})
 
 
+class LampeTest(unittest.TestCase):
+    def setUp(self):
+        self.werte = queue.Queue()
+        self.fehler = 0  # Anzahl der Versuche, die scheitern
+
+    def oeffnen(self, geraet):
+        if self.fehler:
+            self.fehler -= 1
+            raise OSError("nicht angeschlossen")
+        return mock.Mock(helligkeit=self.werte.put)
+
+    def wert(self):
+        return self.werte.get(timeout=2)
+
+    def test_anruf_schaltet(self):
+        lampe = mock.Mock()
+        s = telefon.Steuerung(mock.Mock(), 1.0, lampe)
+        for art, taste in ((baresip.ANRUF, None), (baresip.TASTE, "2"),
+                           (baresip.AUFGELEGT, None)):
+            s.ereignis(art, taste, 0)
+        self.assertEqual(lampe.schalten.mock_calls,
+                         [mock.call(True), mock.call(False)])
+
+    def test_schalten(self):
+        s = telefon.Lampenschalter("x", self.oeffnen)
+        self.assertEqual(self.wert(), 0)
+        s.schalten(True)
+        self.assertEqual(self.wert(), 100)
+        s.beenden()
+        self.assertEqual(self.wert(), 0)
+        self.assertFalse(s._thread.is_alive())
+
+    def test_neuer_versuch_nach_fehler(self):
+        self.fehler = 3
+        with mock.patch.object(telefon.Lampenschalter, "ERNEUT", 0.01), \
+                self.assertLogs(telefon.log) as logs:
+            s = telefon.Lampenschalter("x", self.oeffnen)
+            self.assertEqual(self.wert(), 0)
+            s.beenden()
+        self.assertEqual(len([z for z in logs.output if "WARNING" in z]), 1)
+
+    def test_beenden_ohne_lampe(self):
+        self.fehler = 1000
+        s = telefon.Lampenschalter("x", self.oeffnen)
+        s.beenden()
+        self.assertFalse(s._thread.is_alive())
+
+
 class KonfigurationTest(unittest.TestCase):
     def test_lesen(self):
         with tempfile.TemporaryDirectory() as ordner:
