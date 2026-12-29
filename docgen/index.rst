@@ -16,6 +16,7 @@ Inhaltsverzeichnis:
    net
    web
    game
+   lampe
    developer
 
 Das Projekt dient der Ansteuerung einer Flipdot-Zielanzeige mit verschiedenen 

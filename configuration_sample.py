@@ -22,6 +22,14 @@ flipdotdisplay = {
     "buffered": False
 }
 
+# lamp connected to an ESP32, see lampe.py
+lampe = {
+    # Use the path below /dev/serial/by-id/ because the numbers of
+    # /dev/ttyUSB* may change if the display is connected as well.
+    "serialdevice": None,
+    "serialbaudrate": 115200
+}
+
 display_server = {
     "host": "0.0.0.0",
     "port": 10101
