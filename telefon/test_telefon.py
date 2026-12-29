@@ -135,15 +135,15 @@ class SteuerungTest(unittest.TestCase):
             self.s.ereignis(baresip.TASTE, "2", zeit)
             self.assertEqual(self.bilder(), ["text"])
         self.s.ereignis(baresip.TASTE, "3", 0.4)  # andere Taste
-        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.assertEqual(self.bilder(), ["an", "aus", "text", "text"])
         self.s.tick(1.5)  # Pause
-        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.assertEqual(self.bilder(), ["an", "aus", "text", "text"])
         self.s.tick(1.6)
         self.assertEqual(self.bilder(), [])
         self.s.ereignis(baresip.TASTE, "4", 2)
         self.assertEqual(self.bilder(), ["text"])
         self.s.ereignis(baresip.TASTE, "#", 2.1)
-        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.assertEqual(self.bilder(), ["an", "aus", "text", "text"])
         self.s.ereignis(baresip.TASTE, "*", 2.2)
         self.assertEqual(self.bilder(), ["text"])
         self.s.ereignis(baresip.ANRUF, None, 3)
@@ -155,7 +155,7 @@ class SteuerungTest(unittest.TestCase):
         self.s.ereignis(baresip.AUFGELEGT, None, 0.5)
         self.gesendet()
         self.s.tick(1)
-        self.assertEqual(self.bilder(), ["an", "aus", "text"])
+        self.assertEqual(self.bilder(), ["an", "aus", "text", "text"])
 
     def test_log(self):
         with self.assertLogs(telefon.log, "INFO") as logs:

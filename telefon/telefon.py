@@ -35,8 +35,9 @@ ANSAGE = os.path.join(HIER, "ansage.wav")
 KONFIGURATION = "~/.config/flipflapflop/telefon.ini"
 NEUSTART = 3  # Sekunden, die der Arduino nach dem Öffnen braucht
 # Mindestabstand zwischen Bildern in Sekunden. Kommen während des Umklappens
-# neue Daten, bricht die Firmware ab und lässt alte Punkte stehen.
-BILDPAUSE = 0.1
+# neue Daten, bricht die Firmware ab und zeichnet das nächste Bild nur ab der
+# Abbruchstelle. Alle Punkte umzuklappen dauert bei 24 V rund 0,1 s.
+BILDPAUSE = 0.15
 
 
 class FlipdotDisplay(fffserial.SerialDisplay):
@@ -83,7 +84,8 @@ class Anzeige:
         if cursor and not offen:
             sichtbar = sichtbar[:-1]  # Leerstelle für den Cursor
         log.info("Anzeige: %r", sichtbar)
-        if neu and isinstance(self.display, FlipdotDisplay):
+        auffrischen = neu and isinstance(self.display, FlipdotDisplay)
+        if auffrischen:
             self.display.auffrischen()
         self.display.clear()
         for y, zeile in zip(ZEILEN_Y, zeilen):
@@ -94,6 +96,10 @@ class Anzeige:
             for i in range(ZEICHENBREITE - 1):
                 self.display.px(x + i, y, True)
         self.display.show()
+        if auffrischen:
+            # Ging das Bild verloren oder wurde es nur teilweise gezeichnet,
+            # bliebe die Anzeige sonst bis zum nächsten Buchstaben schwarz.
+            self.display.show()
 
 
 class Steuerung:
