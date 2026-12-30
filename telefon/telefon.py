@@ -5,7 +5,6 @@ Einrichtung und Bedienung: siehe README.md
 """
 
 import argparse
-import configparser
 import logging
 import os
 import queue
@@ -21,9 +20,11 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(HIER)
 sys.path.append(WURZEL)
 
+import configuration
 import displayprovider
 import fffserial
 import flipdotfont
+import lampe as lampenmodul
 from lampe import Lampe
 
 log = logging.getLogger(__name__)
@@ -33,7 +34,6 @@ ZEICHENBREITE, ZEICHENHOEHE = 4, 6
 SPALTEN = BREITE // ZEICHENBREITE
 ZEILEN_Y = (0, 7)
 ANSAGE = os.path.join(HIER, "ansage.wav")
-KONFIGURATION = "~/.config/flipflapflop/telefon.ini"
 NEUSTART = 3  # Sekunden, die der Arduino nach dem Öffnen braucht
 # Mindestabstand zwischen Bildern in Sekunden. Kommen während des Umklappens
 # neue Daten, bricht die Firmware ab und zeichnet das nächste Bild nur ab der
@@ -214,16 +214,6 @@ def anzeige_erstellen(geraet=None, baud=115200, wartezeit=NEUSTART):
     return Anzeige(display, schrift)
 
 
-def konfiguration_lesen(pfad):
-    "Liefert den Abschnitt [telefon], leer bei fehlender Datei."
-    # interpolation=None: Prozentzeichen im Passwort zulassen
-    ini = configparser.ConfigParser(interpolation=None)
-    ini.read(os.path.expanduser(pfad), encoding="utf-8")
-    if not ini.has_section("telefon"):
-        ini.add_section("telefon")
-    return ini["telefon"]
-
-
 def tastatur_lesen(q):
     "Tasten von stdin: 0-9 * #, a = neuer Anruf, e = auflegen, q = Ende."
     import termios
@@ -251,7 +241,6 @@ def tastatur_lesen(q):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default=KONFIGURATION)
     parser.add_argument("--konsole", action="store_true",
                         help="Anzeige in der Konsole statt über die serielle Schnittstelle")
     parser.add_argument("--tastatur", action="store_true",
@@ -259,20 +248,24 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
-    conf = konfiguration_lesen(args.config)
-    if not args.tastatur and not (conf.get("nebenstelle") and conf.get("passwort")):
-        sys.exit(f"Nebenstelle oder Passwort fehlt in {args.config} "
-                 "(Vorlage: telefon.beispiel.ini)")
+    # fehlt in einer älteren configuration.py
+    conf = getattr(configuration, "telefon", {})
+    if not args.tastatur and not (conf.get("extension") and conf.get("password")):
+        sys.exit("'extension' oder 'password' fehlt bei 'telefon' in "
+                 "configuration.py (Vorlage: configuration_sample.py)")
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     q = queue.Queue()
     anzeige = anzeige_erstellen(
-        None if args.konsole else conf.get("geraet", "/dev/ttyUSB0"),
-        conf.getint("baud", 115200))
-    pause = conf.getfloat("pause", 1.0)
+        None if args.konsole else configuration.flipdotdisplay["serialdevice"],
+        configuration.flipdotdisplay["serialbaudrate"])
+    pause = conf.get("pause", 1.0)
 
     telefon = None
-    lampe = Lampenschalter(conf["lampe"]) if conf.get("lampe") else None
+    lampe_geraet, lampe_baud = lampenmodul.konfiguration()
+    lampe = None
+    if lampe_geraet:
+        lampe = Lampenschalter(lampe_geraet, lambda g: Lampe(g, lampe_baud))
     try:
         steuerung = Steuerung(anzeige, pause, lampe)
         if args.tastatur:
@@ -281,7 +274,7 @@ def main():
         else:
             telefon = baresip.Baresip(
                 q, conf.get("server", "voip.eventphone.de"),
-                conf["nebenstelle"], conf["passwort"], ansage=ANSAGE)
+                conf["extension"], conf["password"], ansage=ANSAGE)
             telefon.starten()
         while True:
             try:

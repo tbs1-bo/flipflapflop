@@ -30,6 +30,16 @@ lampe = {
     "serialbaudrate": 115200
 }
 
+# SIP phone, see telefon/README.md. Uses the serial devices of
+# flipdotdisplay and lampe.
+telefon = {
+    "server": 'voip.eventphone.de',
+    "extension": '',
+    "password": '',
+    # seconds until a letter is fixed
+    "pause": 1.0
+}
+
 display_server = {
     "host": "0.0.0.0",
     "port": 10101

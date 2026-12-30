@@ -49,18 +49,15 @@ Ersetzen durch eine eigene Aufnahme (mono, 16 Bit, 8000 Hz):
 
 Das Paket `baresip-core` darf nicht installiert bleiben, sonst werden dessen Module geladen.
 
-Die Konfiguration liegt in `~/.config/flipflapflop/telefon.ini`:
+Die Konfiguration liegt in `configuration.py` im Hauptverzeichnis (nicht im Repo, Vorlage: `configuration_sample.py`). Bei `telefon` die Nebenstelle (`extension`) und das Passwort (`password`) eintragen, bei `flipdotdisplay` die serielle Schnittstelle der Anzeige. Wegen des Passworts:
 
-    mkdir -p ~/.config/flipflapflop
-    install -m 600 telefon.beispiel.ini ~/.config/flipflapflop/telefon.ini
+    chmod 600 ../configuration.py
 
-Dort `nebenstelle` und `passwort` eintragen.
-
-Optional leuchtet während eines Anrufs eine [Lampe am ESP32](../docgen/lampe.rst): bei `lampe` ihren Pfad aus `/dev/serial/by-id/` eintragen. Dann auch für die Anzeige (`geraet`) den dortigen Pfad verwenden, da sich die Nummern von `/dev/ttyUSB*` ändern können.
+Optional leuchtet während eines Anrufs eine [Lampe am ESP32](../docgen/lampe.rst): bei `lampe` als `serialdevice` ihren Pfad aus `/dev/serial/by-id/` eintragen. Dann auch für die Anzeige (`flipdotdisplay`) den dortigen Pfad verwenden, da sich die Nummern von `/dev/ttyUSB*` ändern können.
 
 Eine Nebenstelle darf nur einmal angemeldet sein: **Bei gemeinsamer Nebenstelle die BoLED und diese Anzeige nicht gleichzeitig betreiben.**
 
-Standard sind 115200 Baud (Firmware `fffarduino_nano_v2`), die ältere `fffarduino_nano` braucht `baud = 9600`.
+Standard sind 115200 Baud (Firmware `fffarduino_nano_v2`), die ältere `fffarduino_nano` braucht bei `flipdotdisplay` `"serialbaudrate": 9600`.
 
 ## Starten
 

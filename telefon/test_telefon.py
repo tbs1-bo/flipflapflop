@@ -2,6 +2,7 @@ import os
 import queue
 import tempfile
 import time
+import types
 import unittest
 import wave
 from unittest import mock
@@ -250,13 +251,33 @@ class LampeTest(unittest.TestCase):
 
 
 class KonfigurationTest(unittest.TestCase):
-    def test_lesen(self):
-        with tempfile.TemporaryDirectory() as ordner:
-            pfad = os.path.join(ordner, "telefon.ini")
-            self.assertEqual(dict(telefon.konfiguration_lesen(pfad)), {})
-            with open(pfad, "w", encoding="utf-8") as f:
-                f.write("[telefon]\npasswort = a%b\n")
-            self.assertEqual(telefon.konfiguration_lesen(pfad)["passwort"], "a%b")
+    def starten(self, conf, *argumente):
+        "Startet main() mit Attrappen, liefert die Attrappe von Baresip."
+        def ende(q, *args, **kw):
+            q.put((baresip.BEENDET, None))
+            return mock.DEFAULT
+        with mock.patch.object(telefon, "configuration", conf), \
+                mock.patch.object(telefon.sys, "argv", ["telefon.py", *argumente]), \
+                mock.patch.object(telefon.signal, "signal"), \
+                mock.patch.object(telefon.logging, "basicConfig"), \
+                mock.patch.object(telefon.lampenmodul, "konfiguration",
+                                  return_value=(None, 115200)), \
+                mock.patch.object(telefon, "anzeige_erstellen") as self.anzeige, \
+                mock.patch.object(baresip, "Baresip", side_effect=ende) as b:
+            telefon.main()
+        return b
+
+    def test_werte_aus_configuration(self):
+        conf = types.SimpleNamespace(
+            flipdotdisplay={"serialdevice": "/dev/x", "serialbaudrate": 9600},
+            telefon={"server": "s", "extension": "1", "password": "a%b"})
+        b = self.starten(conf)
+        self.assertEqual(b.call_args.args[1:], ("s", "1", "a%b"))
+        self.anzeige.assert_called_once_with("/dev/x", 9600)
+
+    def test_ohne_abschnitt(self):
+        with self.assertRaisesRegex(SystemExit, "configuration.py"):
+            self.starten(types.SimpleNamespace())
 
 
 class TonTest(unittest.TestCase):
